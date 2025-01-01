@@ -3,12 +3,12 @@
 const { ZigBeeDevice } = require("homey-zigbeedriver");
 
 class smart_remote_1b extends ZigBeeDevice {
+  lastEventSequenceNo = -1;
   async onNodeInit({ zclNode }) {
-    var debounce = 0;
     this.printNode();
 
     const node = await this.homey.zigbee.getNode(this);
-    node.handleFrame = (endpointId, clusterId, frame, meta) => {
+    node.handleFrame = (endpointId, clusterId, frame, meta) => {    
       if (clusterId === 6) {
         this.log(
           "endpointId:",
@@ -21,12 +21,15 @@ class smart_remote_1b extends ZigBeeDevice {
           meta
         );
         this.log("Frame JSON data:", frame.toJSON());
-        debounce = debounce + 1;
-        if (debounce === 1) {
+        
+        var currentEventSequenceNo = frame[1];
+        if (currentEventSequenceNo !== this.lastEventSequenceNo) {
+          this.log(`Handling new event with sequence number: ${currentEventSequenceNo}.`)
           this.buttonCommandParser(frame);
         } else {
-          debounce = 0;
+          this.log(`Ignoring duplicate event with sequence number: ${currentEventSequenceNo}.`)
         }
+        this.lastEventSequenceNo = currentEventSequenceNo;
       }
     };
 
@@ -37,7 +40,7 @@ class smart_remote_1b extends ZigBeeDevice {
       });
   }
 
-  buttonCommandParser(frame) {
+ buttonCommandParser(frame) {
     var action = frame[3] === 0 ? "oneClick" : "twoClicks";
     return this._buttonPressedTriggerDevice
       .trigger(this, {}, { action: `${action}` })
